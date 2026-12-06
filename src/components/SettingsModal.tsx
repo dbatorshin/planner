@@ -17,7 +17,8 @@ import {
   Leaf,
 } from 'lucide-react';
 import { usePlanner } from '../context/PlannerContext';
-import { sound, SOUND_TRACKS, requestNotificationPermission } from '../utils/sound';
+import { sound, SOUND_TRACKS } from '../utils/sound';
+import { isIosStandaloneRequired } from '../utils/push';
 import { storage } from '../services/storage';
 import { haptic } from '../utils/haptics';
 import type { SoundTrackId, ThemeId } from '../types';
@@ -57,7 +58,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onOpenAccount,
 }) => {
-  const { appData, updateSettings, showToast, currentTheme, setTheme } = usePlanner();
+  const { appData, updateSettings, registerPushSubscription, showToast, currentTheme, setTheme } = usePlanner();
   const [notificationStatus, setNotificationStatus] = useState<string>(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       return Notification.permission;
@@ -110,13 +111,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleRequestNotifications = async () => {
     haptic.light();
-    const granted = await requestNotificationPermission();
+    const res = await registerPushSubscription();
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setNotificationStatus(Notification.permission);
     }
-    if (granted) {
-      updateSettings({ notificationsEnabled: true });
-      showToast('Уведомления успешно включены!');
+    if (res.ok) {
+      showToast('Фоновые push-уведомления включены!');
+    } else if (res.reason === 'ios_add_to_home') {
+      showToast('На iPhone добавьте Планер на экран «Домой» через меню Поделиться в Safari');
     } else {
       showToast('Разрешение на уведомления не получено');
     }
@@ -420,28 +422,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <div className="pt-2 flex items-center justify-between">
+              <div className="pt-2 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-black block" style={{ color: 'var(--sheet-title)' }}>
-                    Системные push-уведомления
+                    Фоновые push-уведомления
                   </span>
                   <span className="text-[11px] font-semibold block" style={{ color: 'var(--sheet-sub)' }}>
-                    Статус: {notificationStatus === 'granted' ? 'Разрешено' : 'Не включено'}
+                    {isIosStandaloneRequired()
+                      ? 'Для iPhone: добавьте сайт на экран «Домой» в Safari'
+                      : notificationStatus === 'granted'
+                        ? `Разрешено • устройств в облаке: ${appData.pushSubscriptions?.length || 0}`
+                        : 'Статус: Не включено'}
                   </span>
                 </div>
                 {notificationStatus !== 'granted' ? (
                   <button
                     type="button"
                     onClick={handleRequestNotifications}
-                    className="ref-btn-soft px-3 py-1.5 text-xs font-black transition active:scale-95 cursor-pointer"
+                    className="ref-btn-soft px-3 py-1.5 text-xs font-black transition active:scale-95 cursor-pointer shrink-0"
                   >
                     Включить
                   </button>
                 ) : (
-                  <span className="text-xs font-black flex items-center gap-1" style={{ color: 'var(--theme-primary)' }}>
+                  <button
+                    type="button"
+                    onClick={handleRequestNotifications}
+                    className="text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
+                    style={{ color: 'var(--theme-primary)' }}
+                    title="Обновить подписку устройства"
+                  >
                     <CheckCircle2 className="w-4 h-4" />
                     Активно
-                  </span>
+                  </button>
                 )}
               </div>
             </div>

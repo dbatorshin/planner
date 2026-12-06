@@ -60,6 +60,16 @@ export interface AppSettings {
 
 export type ViewMode = 'day' | 'week' | 'month';
 
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  updatedAt: number;
+  deviceHint?: string;
+}
+
 export interface AppData {
   version: number;
   account: UserAccount;
@@ -69,4 +79,5 @@ export interface AppData {
   deletedCategories?: string[];
   history: Record<string, DayLog>; // YYYY-MM-DD -> DayLog
   settings: AppSettings;
+  pushSubscriptions?: PushSubscriptionRecord[];
 }

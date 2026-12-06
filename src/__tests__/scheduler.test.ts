@@ -580,4 +580,65 @@ describe('Cloud Sync LWW Merge and Override Retention', () => {
     // Sport should jump straight after coding: 18:00 to 19:00
     expect(cascaded['task-sport']).toEqual({ startTime: '18:00', endTime: '19:00' });
   });
+
+  it('merges and deduplicates pushSubscriptions across devices', () => {
+    const baseData: AppData = {
+      version: 1,
+      tasks: [],
+      categories: ['Работа'],
+      deletedTaskIds: [],
+      deletedCategories: [],
+      account: {
+        email: 'user@test.com',
+        cloudSyncEnabled: true,
+        supabaseUrl: 'https://test.supabase.co',
+        supabaseAnonKey: 'key',
+      },
+      settings: {
+        theme: 'midnight',
+        soundEnabled: true,
+        notificationsEnabled: true,
+        autoShiftSubsequent: true,
+        selectedSoundTrack: 'june_songbirds',
+      },
+      history: {},
+    };
+
+    const remoteData: AppData = {
+      ...baseData,
+      pushSubscriptions: [
+        {
+          endpoint: 'https://push.apple.com/iphone-1',
+          keys: { p256dh: 'k1', auth: 'a1' },
+          updatedAt: 1000,
+          deviceHint: 'iPhone',
+        },
+        {
+          endpoint: 'https://fcm.googleapis.com/pc-1',
+          keys: { p256dh: 'old', auth: 'old' },
+          updatedAt: 500,
+          deviceHint: 'Windows',
+        },
+      ],
+    };
+
+    const localData: AppData = {
+      ...baseData,
+      pushSubscriptions: [
+        {
+          endpoint: 'https://fcm.googleapis.com/pc-1',
+          keys: { p256dh: 'new', auth: 'new' },
+          updatedAt: 2000,
+          deviceHint: 'Windows',
+        },
+      ],
+    };
+
+    const merged = mergeAppData(remoteData, localData);
+    expect(merged.pushSubscriptions).toHaveLength(2);
+    const iphoneSub = merged.pushSubscriptions?.find((s) => s.endpoint === 'https://push.apple.com/iphone-1');
+    const pcSub = merged.pushSubscriptions?.find((s) => s.endpoint === 'https://fcm.googleapis.com/pc-1');
+    expect(iphoneSub).toBeDefined();
+    expect(pcSub?.keys.p256dh).toBe('new');
+  });
 });

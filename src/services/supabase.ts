@@ -212,6 +212,16 @@ export function mergeAppData(remote: AppData, local: AppData): AppData {
     };
   });
 
+  // Merge Web Push subscriptions across devices by endpoint
+  const pushSubMap = new Map<string, import('../types').PushSubscriptionRecord>();
+  [...(remote.pushSubscriptions || []), ...(local.pushSubscriptions || [])].forEach((sub) => {
+    if (!sub || !sub.endpoint) return;
+    const existing = pushSubMap.get(sub.endpoint);
+    if (!existing || (sub.updatedAt || 0) >= (existing.updatedAt || 0)) {
+      pushSubMap.set(sub.endpoint, sub);
+    }
+  });
+
   return {
     ...local,
     tasks: Array.from(taskMap.values()),
@@ -219,6 +229,7 @@ export function mergeAppData(remote: AppData, local: AppData): AppData {
     categories: mergedCategories,
     deletedCategories: Array.from(allDeletedCats),
     history: mergedHistory,
+    pushSubscriptions: Array.from(pushSubMap.values()).slice(-10),
   };
 }
 

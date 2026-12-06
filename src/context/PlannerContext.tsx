@@ -27,6 +27,7 @@ import {
   formatDuration,
 } from '../utils/time';
 import { sound, sendSystemNotification } from '../utils/sound';
+import { subscribeToWebPush, getExistingPushSubscription } from '../utils/push';
 import { haptic } from '../utils/haptics';
 import { fireConfetti } from '../utils/confetti';
 
@@ -98,6 +99,7 @@ interface PlannerContextType {
   currentAlarmTask: EffectiveTask | null;
   dismissAlarm: () => void;
   updateSettings: (newSettings: Partial<AppData['settings']>) => void;
+  registerPushSubscription: () => Promise<{ ok: boolean; reason?: string }>;
   currentTheme: ThemeId;
   setTheme: (theme: ThemeId) => void;
   toastMessage: string | null;
@@ -1652,6 +1654,58 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setCurrentAlarmTask(null);
   }, []);
 
+  const upsertPushSubscription = useCallback((sub: import('../types').PushSubscriptionRecord) => {
+    isUserMutationRef.current = true;
+    setAppData((prev) => {
+      const existing = prev.pushSubscriptions || [];
+      const filtered = existing.filter((s) => s.endpoint !== sub.endpoint);
+      return {
+        ...prev,
+        pushSubscriptions: [...filtered, sub].slice(-10),
+        settings: {
+          ...prev.settings,
+          notificationsEnabled: true,
+        },
+      };
+    });
+  }, []);
+
+  const registerPushSubscription = useCallback(async () => {
+    const res = await subscribeToWebPush();
+    if (res.ok && res.subscription) {
+      upsertPushSubscription(res.subscription);
+      return { ok: true };
+    }
+    return { ok: false, reason: res.reason };
+  }, [upsertPushSubscription]);
+
+  // Auto-sync Web Push subscription on mount if notifications are already permitted
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (typeof window === 'undefined' || !('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
+      const existingSub = await getExistingPushSubscription();
+      if (cancelled) return;
+      if (existingSub) {
+        const alreadyStored = (latestAppDataRef.current.pushSubscriptions || []).some(
+          (s) => s.endpoint === existingSub.endpoint
+        );
+        if (!alreadyStored) {
+          upsertPushSubscription(existingSub);
+        }
+      } else {
+        const res = await subscribeToWebPush();
+        if (!cancelled && res.ok && res.subscription) {
+          upsertPushSubscription(res.subscription);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [upsertPushSubscription]);
+
   return (
     <PlannerContext.Provider
       value={{
@@ -1693,6 +1747,7 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         currentAlarmTask,
         dismissAlarm,
         updateSettings,
+        registerPushSubscription,
         currentTheme,
         setTheme,
         toastMessage,
