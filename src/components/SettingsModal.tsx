@@ -292,7 +292,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div className="flex items-center gap-2" ref={dropdownRef}>
               {/* Dropdown Button */}
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
